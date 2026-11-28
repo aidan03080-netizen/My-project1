@@ -76,6 +76,10 @@
   li.done .check { background: var(--accent); border-color: var(--accent); }
   .text { flex: 1; font-size: 16px; line-height: 1.4; word-break: break-word; }
   li.done .text { color: var(--muted); text-decoration: line-through; }
+  .text .from { display: block; font-size: 12px; color: var(--accent); margin-top: 2px; }
+  li.moved { opacity: .55; }
+  li.moved .check { border-style: dashed; color: var(--muted); font-size: 14px; }
+  li.moved .from { color: var(--muted); }
   .del {
     flex: none; border: 0; background: transparent; color: var(--muted);
     font-size: 20px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer;
@@ -154,7 +158,6 @@
   </div>
 
   <div class="tools">
-    <button class="chip" id="carryBtn" hidden>어제 못 한 일 가져오기</button>
     <button class="chip" id="clearDoneBtn" hidden>완료한 일 지우기</button>
     <button class="chip" id="todayBtn" hidden>오늘로 이동</button>
   </div>
@@ -166,7 +169,7 @@
     <button type="button" class="chip" id="permBtn" hidden>마이크 권한 다시 켜기</button>
   </div>
   <div class="row">
-    <input id="newTask" type="text" placeholder="할 일을 입력하거나 🎤 로 말하세요" maxlength="200" enterkeyhint="done">
+    <input id="newTask" type="text" placeholder="할 일을 입력하세요" maxlength="200" enterkeyhint="done">
     <button type="button" class="mic" id="micBtn" aria-label="음성으로 입력" hidden>🎤</button>
     <button type="submit" aria-label="추가">+</button>
   </div>
@@ -187,7 +190,12 @@
 
   let cloud = null;            // 내 계정 전용 컬렉션 (날짜별 문서 1개)
   const inflight = {}, dirty = {};
-  const clean = list => (list || []).map(x => ({ id: x.id, text: String(x.text), done: !!x.done }));
+  const clean = list => (list || []).map(x => {
+    const o = { id: x.id, text: String(x.text), done: !!x.done };
+    if (x.moved) o.moved = true;      // 다음 날로 넘어간 항목(기록용)
+    if (x.from) o.from = x.from;      // 처음 적었던 날짜
+    return o;
+  });
 
   function setSync(state) {
     const el = document.getElementById('syncLabel');
@@ -225,7 +233,7 @@
     try {
       const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
       const uid = db && user ? await user.id() : null;
-      if (!db || !uid) { setSync('local'); return; }
+      if (!db || !uid) { setSync('local'); carryOver(); render(); return; }
       cloud = db.collection('data/users/' + uid);
       const migratedKey = 'daily-checklist-migrated-' + uid;
       let migrated = false;
@@ -255,15 +263,18 @@
           }
         }
         cacheLocal();
+        if (!snap.metadata.fromCache) carryOver();
         render();
       }, err => {
         clearTimeout(timer);
         cloud = null;
         setSync('error');
+        carryOver(); render();
       });
     } catch (e) {
       cloud = null;
       setSync('local');
+      carryOver(); render();
     }
   }
 
@@ -278,6 +289,33 @@
   let current = today();
   const $ = id => document.getElementById(id);
   const tasks = () => data[current] || (data[current] = []);
+  const md = s => { const d = parse(s); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
+
+  // 지난 날짜의 완료하지 못한 일을 오늘로 자동으로 넘김.
+  // 지난 날에는 "다음 날로 넘김"으로 기록이 남고, 오늘 목록에 같은 일이 추가됨.
+  // 같은 항목은 한 번만 넘어가도록 id로 확인(여러 기기에서 동시에 열어도 중복 없음).
+  function carryOver() {
+    const t = today();
+    const target = data[t] || [];
+    const have = new Set(target.map(x => String(x.id)));
+    let changedToday = false;
+    Object.keys(data).filter(d => d < t).sort().forEach(d => {
+      let changed = false;
+      (data[d] || []).forEach(item => {
+        if (item.done || item.moved) return;
+        const newId = String(item.id).split('@')[0] + '@' + t;
+        if (!have.has(newId)) {
+          target.push({ id: newId, text: item.text, done: false, from: item.from || d });
+          have.add(newId);
+          changedToday = true;
+        }
+        item.moved = true;
+        changed = true;
+      });
+      if (changed) save(d);
+    });
+    if (changedToday) { data[t] = target; save(t); }
+  }
 
   function render() {
     const d = parse(current);
@@ -287,7 +325,9 @@
     $('dateLabel').textContent = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEK[d.getDay()]})`;
     $('datePicker').value = current;
 
-    const list = data[current] || [];
+    const all = data[current] || [];
+    const list = all.filter(x => !x.moved);          // 진행률은 넘긴 항목 제외
+    const moved = all.filter(x => x.moved);
     const done = list.filter(x => x.done).length;
     const pct = list.length ? Math.round(done / list.length * 100) : 0;
     $('progressText').textContent = list.length ? `${list.length}개 중 ${done}개 완료` : '할 일 0개';
@@ -308,22 +348,42 @@
       span.className = 'text';
       span.textContent = item.text;
       span.onclick = c.onclick;
+      if (item.from && item.from !== current) {
+        const tag = document.createElement('small');
+        tag.className = 'from';
+        tag.textContent = `${md(item.from)}부터 넘어옴`;
+        span.appendChild(tag);
+      }
       const del = document.createElement('button');
       del.className = 'del';
       del.setAttribute('aria-label', '삭제');
       del.textContent = '×';
       del.onclick = () => {
-        data[current] = list.filter(x => x !== item);
+        data[current] = all.filter(x => x !== item);
         save(); render();
       };
       li.append(c, span, del);
       ul.appendChild(li);
     });
-    $('empty').hidden = list.length > 0;
+    // 다음 날로 넘어간 항목은 흐리게 기록만 표시
+    moved.forEach(item => {
+      const li = document.createElement('li');
+      li.className = 'moved';
+      const icon = document.createElement('span');
+      icon.className = 'check';
+      icon.textContent = '→';
+      const span = document.createElement('span');
+      span.className = 'text';
+      span.textContent = item.text;
+      const tag = document.createElement('small');
+      tag.className = 'from';
+      tag.textContent = '다음 날로 넘김';
+      span.appendChild(tag);
+      li.append(icon, span);
+      ul.appendChild(li);
+    });
+    $('empty').hidden = all.length > 0;
 
-    const prevUndone = (data[shift(current, -1)] || []).filter(x => !x.done);
-    $('carryBtn').hidden = prevUndone.length === 0;
-    $('carryBtn').textContent = `전날 못 한 일 가져오기 (${prevUndone.length})`;
     $('clearDoneBtn').hidden = done === 0;
     $('todayBtn').hidden = current === t;
   }
@@ -467,15 +527,8 @@
   };
   $('datePicker').onchange = e => { if (e.target.value) { current = e.target.value; render(); } };
 
-  $('carryBtn').onclick = () => {
-    const prev = data[shift(current, -1)] || [];
-    const existing = new Set(tasks().map(x => x.text));
-    prev.filter(x => !x.done && !existing.has(x.text))
-        .forEach(x => tasks().push({ id: Date.now() + Math.random(), text: x.text, done: false }));
-    save(); render();
-  };
   $('clearDoneBtn').onclick = () => {
-    data[current] = tasks().filter(x => !x.done);
+    data[current] = tasks().filter(x => !x.done || x.moved);
     save(); render();
   };
 
@@ -485,10 +538,14 @@
     if (!document.hidden && today() !== lastToday) {
       if (current === lastToday) current = today();
       lastToday = today();
+      carryOver();
       render();
     }
   });
 
+  // 클라우드 연결 전(또는 이 기기에만 저장하는 경우)에도 바로 넘김.
+  // 클라우드가 연결되면 서버 데이터를 기준으로 다시 한 번 확인함.
+  if (!window.claude || !window.claude.use) carryOver();
   render();
   connectCloud();
 })();
