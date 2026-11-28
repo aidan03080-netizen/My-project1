@@ -54,7 +54,8 @@
   .date-box .day { font-size: 22px; font-weight: 700; }
   .date-box .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
 
-  .progress { margin: 20px 0 16px; }
+  .sync { text-align: center; font-size: 13px; color: var(--muted); margin-top: 10px; min-height: 18px; }
+  .progress { margin: 12px 0 16px; }
   .progress-top { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); margin-bottom: 8px; }
   .progress-top b { color: var(--text); }
   .bar { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
@@ -139,6 +140,8 @@
     <input type="date" id="datePicker" class="hidden-date" aria-hidden="true" tabindex="-1">
   </header>
 
+  <div class="sync" id="syncLabel"></div>
+
   <section class="progress">
     <div class="progress-top"><span id="progressText"></span><b id="percent">0%</b></div>
     <div class="bar"><i id="barFill"></i></div>
@@ -174,9 +177,95 @@
   const KEY = 'daily-checklist-v1';
   const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
+  // ---------- 저장 ----------
+  // 로그인된 Claude 계정에 저장(db)해서 Claude 앱·홈 화면 등 모든 기기에서 같은 목록을 보여 줌.
+  // 클라우드를 쓸 수 없을 때는 이 기기(localStorage)에만 저장.
   let data = {};
   try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { data = {}; }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} };
+  const localAtStart = JSON.parse(JSON.stringify(data));
+  const cacheLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} };
+
+  let cloud = null;            // 내 계정 전용 컬렉션 (날짜별 문서 1개)
+  const inflight = {}, dirty = {};
+  const clean = list => (list || []).map(x => ({ id: x.id, text: String(x.text), done: !!x.done }));
+
+  function setSync(state) {
+    const el = document.getElementById('syncLabel');
+    const map = {
+      local: '📱 이 기기에만 저장 중',
+      connecting: '☁️ 동기화 연결 중…',
+      ok: '☁️ 모든 기기와 동기화됨',
+      slow: '⚠️ 동기화 서버에 연결이 늦어요 (저장은 계속돼요)',
+      error: '⚠️ 동기화 오류 – 이 기기에만 저장 중',
+      full: '⚠️ 저장 공간이 가득 찼어요'
+    };
+    el.textContent = map[state] || '';
+  }
+
+  function pushDay(date) {
+    if (!cloud) return;
+    if (inflight[date]) { dirty[date] = true; return; }
+    inflight[date] = true;
+    const list = clean(data[date]);
+    const ref = cloud.doc(date);
+    const p = list.length ? ref.set({ tasks: list, updatedAt: Date.now() }) : ref.delete();
+    p.catch(e => setSync(e && e.code === 'quota_exceeded' ? 'full' : 'error'))
+     .finally(() => {
+       inflight[date] = false;
+       if (dirty[date]) { dirty[date] = false; pushDay(date); }
+     });
+  }
+
+  // 현재 보고 있는 날짜를 저장
+  const save = (date = current) => { cacheLocal(); pushDay(date); };
+
+  async function connectCloud() {
+    if (!window.claude || !window.claude.use) { setSync('local'); return; }
+    setSync('connecting');
+    try {
+      const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+      const uid = db && user ? await user.id() : null;
+      if (!db || !uid) { setSync('local'); return; }
+      cloud = db.collection('data/users/' + uid);
+      const migratedKey = 'daily-checklist-migrated-' + uid;
+      let migrated = false;
+      try { migrated = localStorage.getItem(migratedKey) === '1'; } catch (e) {}
+      let timer = setTimeout(() => setSync('slow'), 10000);
+
+      cloud.onSnapshot(snap => {
+        const next = {};
+        snap.docs.forEach(d => { next[d.id] = clean((d.data() || {}).tasks); });
+        // 아직 서버로 보내지 못한 이 기기의 수정은 유지
+        Object.keys(dirty).forEach(k => { if (dirty[k]) next[k] = data[k] || []; });
+        data = next;
+
+        if (!snap.metadata.fromCache) {
+          clearTimeout(timer);
+          setSync('ok');
+          // 처음 한 번: 이 기기에 따로 저장돼 있던 목록을 계정으로 합치기
+          if (!migrated) {
+            migrated = true;
+            Object.keys(localAtStart).forEach(date => {
+              const mine = data[date] || [];
+              const have = new Set(mine.map(x => x.text));
+              const extra = clean(localAtStart[date]).filter(x => !have.has(x.text));
+              if (extra.length) { data[date] = mine.concat(extra); pushDay(date); }
+            });
+            try { localStorage.setItem(migratedKey, '1'); } catch (e) {}
+          }
+        }
+        cacheLocal();
+        render();
+      }, err => {
+        clearTimeout(timer);
+        cloud = null;
+        setSync('error');
+      });
+    } catch (e) {
+      cloud = null;
+      setSync('local');
+    }
+  }
 
   const ymd = d => {
     const z = n => String(n).padStart(2, '0');
@@ -401,6 +490,7 @@
   });
 
   render();
+  connectCloud();
 })();
 </script>
 </body>
