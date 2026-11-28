@@ -123,6 +123,7 @@
     text-align: center; min-height: 0;
   }
   .voice-hint.live { color: var(--danger); font-weight: 600; }
+  .voice-hint .chip { display: inline-block; margin-top: 6px; }
   input[type="date"].hidden-date { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
 </style>
 </head>
@@ -157,7 +158,10 @@
 </div>
 
 <form class="add" id="addForm" autocomplete="off">
-  <div class="voice-hint" id="voiceHint" hidden></div>
+  <div class="voice-hint" id="voiceHint" hidden>
+    <span id="hintText"></span>
+    <button type="button" class="chip" id="permBtn" hidden>마이크 권한 다시 켜기</button>
+  </div>
   <div class="row">
     <input id="newTask" type="text" placeholder="할 일을 입력하거나 🎤 로 말하세요" maxlength="200" enterkeyhint="done">
     <button type="button" class="mic" id="micBtn" aria-label="음성으로 입력" hidden>🎤</button>
@@ -244,17 +248,41 @@
   let dict = null, rec = null, base = '', listening = false;
 
   const join = (a, b) => (a.trim() + ' ' + b.trim()).trim();
-  function showHint(msg, live) {
-    hint.textContent = msg || '';
+  const permBtn = $('permBtn');
+  function showHint(msg, live, withPermBtn) {
+    $('hintText').textContent = msg || '';
     hint.hidden = !msg;
     hint.classList.toggle('live', !!live);
+    permBtn.hidden = !withPermBtn;
   }
+  // Claude 권한 패널 열기 (꺼 둔 마이크 권한을 다시 켤 수 있음)
+  permBtn.onclick = async () => {
+    try {
+      const perms = await window.claude.use('permissions');
+      if (!perms) throw 0;
+      await perms.manage();
+      const st = await perms.state('dictation');
+      showHint(st === 'denied' ? '아직 꺼져 있어요. 화면 위쪽 메뉴의 "권한(Permissions)"에서 켜 주세요.'
+                               : '이제 🎤 를 다시 눌러 보세요.');
+    } catch (e) {
+      showHint('화면 위쪽 메뉴의 "권한(Permissions)"에서 음성 입력을 켜 주세요.');
+    }
+  };
   function setListening(on) {
     listening = on;
     micBtn.classList.toggle('on', on);
     micBtn.setAttribute('aria-label', on ? '음성 입력 멈추기' : '음성으로 입력');
     if (on) showHint('듣고 있어요… 말씀하신 뒤 🎤 를 다시 누르세요', true);
     else if (input.value.trim()) showHint('내용을 확인하고 + 를 누르면 추가돼요');
+  }
+  // Claude dictation에서 권한이 꺼진 경우: 다시 켜는 버튼을 함께 보여 줌
+  function dictDenied() {
+    showHint('음성 입력 권한이 꺼져 있어요. 아래 버튼으로 다시 켤 수 있어요. (휴대폰 설정에서 브라우저의 마이크 권한도 확인해 주세요)', false, true);
+  }
+  // 브라우저 내장 인식이 이 화면에서 막힌 경우: 버튼을 숨기고 키보드 받아쓰기 안내
+  function nativeBlocked() {
+    micBtn.hidden = true;
+    showHint('이 화면에서는 앱이 마이크를 직접 쓸 수 없어요. 입력창을 누르고 키보드의 🎤(받아쓰기) 버튼으로 말해 주세요.');
   }
   function failMsg(code) {
     if (code === 'not_granted' || code === 'not-allowed' || code === 'service-not-allowed')
@@ -277,6 +305,7 @@
       d.onFinal(({ text }) => { base = join(base, text); input.value = base; });
       d.onState(({ state, reason }) => {
         setListening(state !== 'idle');
+        if (state === 'idle' && reason === 'not_granted') { dictDenied(); return; }
         if (state === 'idle' && reason) {
           const m = failMsg(reason);
           if (m && reason !== 'stopped' && reason !== 'viewer_stopped') showHint(m);
@@ -292,7 +321,10 @@
       base = input.value;
       dict.start({ language: 'ko' }).catch(e => {
         setListening(false);
-        showHint(failMsg(e && e.code));
+        const code = e && e.code;
+        if (code === 'not_granted') dictDenied();
+        else if (code === 'unavailable') nativeBlocked();
+        else showHint(failMsg(code));
       });
       return;
     }
@@ -313,7 +345,11 @@
       if (fin) base = join(base, fin);
       input.value = join(base, interim);
     };
-    rec.onerror = e => { setListening(false); const m = failMsg(e.error); if (m) showHint(m); };
+    rec.onerror = e => {
+      setListening(false);
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') { nativeBlocked(); return; }
+      const m = failMsg(e.error); if (m) showHint(m);
+    };
     rec.onend = () => { if (listening) setListening(false); };
     try { rec.start(); } catch (err) { setListening(false); showHint(failMsg()); }
   };
