@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f6bed">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="오늘 할 일">
+<title>오늘 할 일</title>
+<style>
+  :root {
+    --bg: #f4f5f9;
+    --card: #ffffff;
+    --text: #1c1e26;
+    --muted: #8a8f9e;
+    --line: #e6e8ef;
+    --accent: #4f6bed;
+    --accent-soft: #e8ecfd;
+    --danger: #e5484d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121318;
+      --card: #1d1f27;
+      --text: #eceef4;
+      --muted: #8b90a0;
+      --line: #2c2f3a;
+      --accent: #7b8ff5;
+      --accent-soft: #262c4a;
+      --danger: #ff6b6f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121318; --card: #1d1f27; --text: #eceef4; --muted: #8b90a0;
+    --line: #2c2f3a; --accent: #7b8ff5; --accent-soft: #262c4a; --danger: #ff6b6f;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Segoe UI", sans-serif;
+    min-height: 100dvh;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 20px 16px 120px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .nav-btn {
+    width: 40px; height: 40px; border-radius: 12px; border: 0;
+    background: var(--card); color: var(--text); font-size: 20px; cursor: pointer;
+  }
+  .date-box { text-align: center; flex: 1; cursor: pointer; user-select: none; }
+  .date-box .day { font-size: 22px; font-weight: 700; }
+  .date-box .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+  .progress { margin: 20px 0 16px; }
+  .progress-top { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+  .progress-top b { color: var(--text); }
+  .bar { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .3s ease; }
+
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  li {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--card); border-radius: 14px; padding: 14px;
+    animation: pop .2s ease;
+  }
+  @keyframes pop { from { transform: scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+  .check {
+    flex: none; width: 26px; height: 26px; border-radius: 50%;
+    border: 2px solid var(--line); background: transparent; cursor: pointer;
+    display: grid; place-items: center; color: #fff; font-size: 15px; padding: 0;
+  }
+  li.done .check { background: var(--accent); border-color: var(--accent); }
+  .text { flex: 1; font-size: 16px; line-height: 1.4; word-break: break-word; }
+  li.done .text { color: var(--muted); text-decoration: line-through; }
+  .del {
+    flex: none; border: 0; background: transparent; color: var(--muted);
+    font-size: 20px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer;
+  }
+  .del:active { color: var(--danger); background: var(--bg); }
+
+  .empty { text-align: center; color: var(--muted); padding: 48px 0; font-size: 15px; line-height: 1.6; }
+  .empty .big { font-size: 40px; }
+
+  .tools { display: flex; gap: 8px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+  .chip {
+    border: 0; background: var(--accent-soft); color: var(--accent);
+    font-size: 13px; padding: 8px 12px; border-radius: 99px; cursor: pointer; font-weight: 600;
+  }
+  .chip[hidden] { display: none; }
+
+  form.add {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--bg) 70%, transparent);
+  }
+  form.add .row { max-width: 560px; margin: 0 auto; display: flex; gap: 8px; }
+  form.add input {
+    flex: 1; min-width: 0; font-size: 16px; padding: 14px 16px;
+    border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--text);
+    outline: none;
+  }
+  form.add input:focus { border-color: var(--accent); }
+  form.add button {
+    flex: none; width: 52px; border: 0; border-radius: 14px;
+    background: var(--accent); color: #fff; font-size: 26px; cursor: pointer;
+  }
+  input[type="date"].hidden-date { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <button class="nav-btn" id="prev" aria-label="이전 날">‹</button>
+    <div class="date-box" id="dateBox" title="날짜 선택">
+      <div class="day" id="dayLabel"></div>
+      <div class="sub" id="dateLabel"></div>
+    </div>
+    <button class="nav-btn" id="next" aria-label="다음 날">›</button>
+    <input type="date" id="datePicker" class="hidden-date" aria-hidden="true" tabindex="-1">
+  </header>
+
+  <section class="progress">
+    <div class="progress-top"><span id="progressText"></span><b id="percent">0%</b></div>
+    <div class="bar"><i id="barFill"></i></div>
+  </section>
+
+  <ul id="list"></ul>
+  <div class="empty" id="empty" hidden>
+    <div class="big">📝</div>
+    아직 할 일이 없어요.<br>아래에서 추가해 보세요.
+  </div>
+
+  <div class="tools">
+    <button class="chip" id="carryBtn" hidden>어제 못 한 일 가져오기</button>
+    <button class="chip" id="clearDoneBtn" hidden>완료한 일 지우기</button>
+    <button class="chip" id="todayBtn" hidden>오늘로 이동</button>
+  </div>
+</div>
+
+<form class="add" id="addForm" autocomplete="off">
+  <div class="row">
+    <input id="newTask" type="text" placeholder="할 일을 입력하세요" maxlength="200" enterkeyhint="done">
+    <button type="submit" aria-label="추가">+</button>
+  </div>
+</form>
+
+<script>
+(function () {
+  const KEY = 'daily-checklist-v1';
+  const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+
+  let data = {};
+  try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { data = {}; }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} };
+
+  const ymd = d => {
+    const z = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+  };
+  const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const shift = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
+  const today = () => ymd(new Date());
+
+  let current = today();
+  const $ = id => document.getElementById(id);
+  const tasks = () => data[current] || (data[current] = []);
+
+  function render() {
+    const d = parse(current);
+    const t = today();
+    const rel = current === t ? '오늘' : current === shift(t, -1) ? '어제' : current === shift(t, 1) ? '내일' : null;
+    $('dayLabel').textContent = rel || `${d.getMonth() + 1}월 ${d.getDate()}일`;
+    $('dateLabel').textContent = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEK[d.getDay()]})`;
+    $('datePicker').value = current;
+
+    const list = data[current] || [];
+    const done = list.filter(x => x.done).length;
+    const pct = list.length ? Math.round(done / list.length * 100) : 0;
+    $('progressText').textContent = list.length ? `${list.length}개 중 ${done}개 완료` : '할 일 0개';
+    $('percent').textContent = pct === 100 && list.length ? '🎉 100%' : pct + '%';
+    $('barFill').style.width = pct + '%';
+
+    const ul = $('list');
+    ul.innerHTML = '';
+    list.forEach(item => {
+      const li = document.createElement('li');
+      if (item.done) li.className = 'done';
+      const c = document.createElement('button');
+      c.className = 'check';
+      c.setAttribute('aria-label', item.done ? '완료 취소' : '완료');
+      c.textContent = item.done ? '✓' : '';
+      c.onclick = () => { item.done = !item.done; save(); render(); };
+      const span = document.createElement('span');
+      span.className = 'text';
+      span.textContent = item.text;
+      span.onclick = c.onclick;
+      const del = document.createElement('button');
+      del.className = 'del';
+      del.setAttribute('aria-label', '삭제');
+      del.textContent = '×';
+      del.onclick = () => {
+        data[current] = list.filter(x => x !== item);
+        save(); render();
+      };
+      li.append(c, span, del);
+      ul.appendChild(li);
+    });
+    $('empty').hidden = list.length > 0;
+
+    const prevUndone = (data[shift(current, -1)] || []).filter(x => !x.done);
+    $('carryBtn').hidden = prevUndone.length === 0;
+    $('carryBtn').textContent = `전날 못 한 일 가져오기 (${prevUndone.length})`;
+    $('clearDoneBtn').hidden = done === 0;
+    $('todayBtn').hidden = current === t;
+  }
+
+  $('addForm').onsubmit = e => {
+    e.preventDefault();
+    const input = $('newTask');
+    const text = input.value.trim();
+    if (!text) return;
+    tasks().push({ id: Date.now() + Math.random(), text, done: false });
+    input.value = '';
+    save(); render();
+    input.focus();
+  };
+
+  $('prev').onclick = () => { current = shift(current, -1); render(); };
+  $('next').onclick = () => { current = shift(current, 1); render(); };
+  $('todayBtn').onclick = () => { current = today(); render(); };
+  $('dateBox').onclick = () => {
+    const p = $('datePicker');
+    if (p.showPicker) { try { p.showPicker(); return; } catch (e) {} }
+    p.focus(); p.click();
+  };
+  $('datePicker').onchange = e => { if (e.target.value) { current = e.target.value; render(); } };
+
+  $('carryBtn').onclick = () => {
+    const prev = data[shift(current, -1)] || [];
+    const existing = new Set(tasks().map(x => x.text));
+    prev.filter(x => !x.done && !existing.has(x.text))
+        .forEach(x => tasks().push({ id: Date.now() + Math.random(), text: x.text, done: false }));
+    save(); render();
+  };
+  $('clearDoneBtn').onclick = () => {
+    data[current] = tasks().filter(x => !x.done);
+    save(); render();
+  };
+
+  // 날짜가 바뀐 뒤 앱으로 돌아오면 오늘 날짜로 갱신
+  let lastToday = today();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && today() !== lastToday) {
+      if (current === lastToday) current = today();
+      lastToday = today();
+      render();
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
