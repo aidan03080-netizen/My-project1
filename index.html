@@ -85,6 +85,24 @@
     font-size: 20px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer;
   }
   .del:active { color: var(--danger); background: var(--bg); }
+  .edit {
+    flex: none; border: 0; background: transparent; color: var(--muted);
+    font-size: 18px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer;
+  }
+  .edit:active { color: var(--accent); background: var(--bg); }
+  li.editing { box-shadow: 0 0 0 2px var(--accent); }
+  .edit-input {
+    flex: 1; min-width: 0; font-size: 16px; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); outline: none;
+  }
+  .edit-ok {
+    flex: none; border: 0; border-radius: 10px; background: var(--accent); color: #fff;
+    font-size: 14px; font-weight: 600; padding: 0 12px; height: 38px; cursor: pointer;
+  }
+  .edit-cancel {
+    flex: none; border: 0; background: transparent; color: var(--muted);
+    font-size: 14px; padding: 0 4px; height: 38px; cursor: pointer;
+  }
 
   .empty { text-align: center; color: var(--muted); padding: 48px 0; font-size: 15px; line-height: 1.6; }
   .empty .big { font-size: 40px; }
@@ -317,6 +335,59 @@
     if (changedToday) { data[t] = target; save(t); }
   }
 
+  // ---------- 할 일 수정 ----------
+  let editingId = null, editDraft = '', editingDate = null;
+  function finishEdit(apply) {
+    if (editingId === null) return;
+    const id = editingId, date = editingDate || current;
+    editingId = null;
+    const item = (data[date] || []).find(x => String(x.id) === id);
+    const text = editDraft.trim();
+    if (apply && item && text && text !== item.text) {
+      item.text = text;
+      save(date);
+    }
+    render();
+  }
+  function editRow(item) {
+    const li = document.createElement('li');
+    li.className = 'editing';
+    const input = document.createElement('input');
+    input.className = 'edit-input';
+    input.type = 'text';
+    input.maxLength = 200;
+    input.value = editDraft;
+    input.setAttribute('aria-label', '할 일 수정');
+    input.setAttribute('enterkeyhint', 'done');
+    input.oninput = () => { editDraft = input.value; };
+    input.onkeydown = e => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); finishEdit(true); }
+      else if (e.key === 'Escape') finishEdit(false);
+    };
+    // 다른 곳을 누르면 저장 (화면이 다시 그려져 입력창이 사라진 경우는 제외)
+    input.onblur = () => setTimeout(() => {
+      if (input.isConnected && document.activeElement !== input) finishEdit(true);
+    }, 150);
+    const ok = document.createElement('button');
+    ok.className = 'edit-ok';
+    ok.textContent = '저장';
+    ok.onclick = () => finishEdit(true);
+    ok.onpointerdown = e => e.preventDefault();   // 입력창 포커스 유지
+    const cancel = document.createElement('button');
+    cancel.className = 'edit-cancel';
+    cancel.textContent = '취소';
+    cancel.onclick = () => finishEdit(false);
+    cancel.onpointerdown = e => e.preventDefault();
+    li.append(input, ok, cancel);
+    setTimeout(() => {
+      if (!input.isConnected || document.activeElement === input) return;
+      input.focus();
+      const n = input.value.length;
+      try { input.setSelectionRange(n, n); } catch (e) {}
+    }, 0);
+    return li;
+  }
+
   function render() {
     const d = parse(current);
     const t = today();
@@ -337,6 +408,11 @@
     const ul = $('list');
     ul.innerHTML = '';
     list.forEach(item => {
+      // 수정 중인 항목은 입력창으로 표시 (다른 기기에서 업데이트가 와도 쓰던 내용 유지)
+      if (editingId !== null && String(item.id) === editingId) {
+        ul.appendChild(editRow(item));
+        return;
+      }
       const li = document.createElement('li');
       if (item.done) li.className = 'done';
       const c = document.createElement('button');
@@ -362,7 +438,12 @@
         data[current] = all.filter(x => x !== item);
         save(); render();
       };
-      li.append(c, span, del);
+      const edit = document.createElement('button');
+      edit.className = 'edit';
+      edit.setAttribute('aria-label', '수정');
+      edit.textContent = '✎';
+      edit.onclick = () => { finishEdit(true); editingId = String(item.id); editingDate = current; editDraft = item.text; render(); };
+      li.append(c, span, edit, del);
       ul.appendChild(li);
     });
     // 다음 날로 넘어간 항목은 흐리게 기록만 표시
