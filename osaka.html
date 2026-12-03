@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d9480f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="오사카 맛집">
+<title>오사카 주변 맛집</title>
+<style>
+  :root {
+    --bg: #f6f4f1; --card: #ffffff; --text: #1f1c19; --muted: #857f78;
+    --line: #e8e3dd; --accent: #d9480f; --accent-soft: #fdeee6; --gold: #e8a400;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141210; --card: #1f1c19; --text: #f1ede8; --muted: #9a938b;
+      --line: #322d28; --accent: #ff7a45; --accent-soft: #3a2418; --gold: #ffc23d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141210; --card: #1f1c19; --text: #f1ede8; --muted: #9a938b;
+    --line: #322d28; --accent: #ff7a45; --accent-soft: #3a2418; --gold: #ffc23d;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Hiragino Sans", "Noto Sans KR", "Segoe UI", sans-serif;
+    min-height: 100dvh;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 16px 16px 96px; }
+  header h1 { font-size: 22px; margin: 4px 0 2px; }
+  .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; min-height: 20px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.live { background: #2fb344; box-shadow: 0 0 0 0 rgba(47,179,68,.6); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(47,179,68,0); } 100% { box-shadow: 0 0 0 0 rgba(47,179,68,0); } }
+
+  .tabelog-btn {
+    display: block; width: 100%; margin: 14px 0 8px; padding: 14px 16px;
+    border: 0; border-radius: 14px; background: var(--accent); color: #fff;
+    font-size: 16px; font-weight: 700; text-align: center; text-decoration: none;
+  }
+  .sub-links { display: flex; gap: 8px; }
+  .sub-links a {
+    flex: 1; text-align: center; padding: 10px; border-radius: 12px; font-size: 13px;
+    background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none;
+  }
+
+  .controls { margin: 16px 0 10px; display: grid; gap: 10px; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none; border: 1px solid var(--line); background: var(--card); color: var(--text);
+    padding: 7px 12px; border-radius: 999px; font-size: 13px; cursor: pointer;
+  }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .row { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  .row select {
+    font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 6px 8px;
+  }
+
+  .list { display: grid; gap: 10px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px;
+  }
+  .card.near { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .name { font-size: 16px; font-weight: 700; line-height: 1.3; }
+  .jp { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .score { flex: none; text-align: right; }
+  .score b { display: block; font-size: 18px; color: var(--gold); }
+  .score span { font-size: 10px; color: var(--muted); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; font-size: 12px; }
+  .tag { padding: 3px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .dist { padding: 3px 8px; border-radius: 6px; background: var(--bg); color: var(--text); }
+  .menu { font-size: 14px; line-height: 1.5; }
+  .menu em { font-style: normal; color: var(--muted); font-size: 12px; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  .actions a {
+    flex: 1; text-align: center; padding: 9px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    text-decoration: none; border: 1px solid var(--line); color: var(--text);
+  }
+  .actions a.primary { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .empty { text-align: center; color: var(--muted); padding: 28px 8px; font-size: 14px; }
+  .note { font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🍜 오사카 주변 맛집</h1>
+    <div class="status"><span class="dot" id="dot"></span><span id="status">위치 확인 중…</span></div>
+  </header>
+
+  <a class="tabelog-btn" id="tabelogNear" href="https://tabelog.com/osaka/" target="_blank" rel="noopener">
+    📍 지금 위치 주변 · 타베로그 평점순 보기
+  </a>
+  <div class="sub-links">
+    <a id="tabelogRank" href="https://tabelog.com/osaka/rstLst/?SrtT=rt" target="_blank" rel="noopener">오사카 전체 랭킹</a>
+    <a id="gmapNear" href="https://www.google.com/maps/search/restaurants/" target="_blank" rel="noopener">구글맵 주변 식당</a>
+  </div>
+
+  <div class="controls">
+    <div class="chips" id="cats"></div>
+    <div class="row">
+      <span>반경</span>
+      <select id="radius">
+        <option value="500">500m</option>
+        <option value="1000" selected>1km</option>
+        <option value="2000">2km</option>
+        <option value="5000">5km</option>
+        <option value="999999">전체</option>
+      </select>
+      <span style="margin-left:auto">위치 없을 때</span>
+      <select id="area">
+        <option value="">GPS 사용</option>
+        <option value="34.6687,135.5013">난바·도톤보리</option>
+        <option value="34.6725,135.5010">신사이바시</option>
+        <option value="34.7025,135.4959">우메다</option>
+        <option value="34.6525,135.5063">신세카이</option>
+        <option value="34.7010,135.5120">텐마·텐진바시</option>
+        <option value="34.6655,135.5300">쓰루하시</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <p class="note">
+    ⚠️ 리스트는 미리 정리한 오사카 유명 맛집이며, <b>점수(≈)는 대략적인 참고치</b>입니다. 타베로그 점수는 수시로 바뀌니
+    정확한 점수·영업시간·휴무일은 각 카드의 "타베로그" 버튼으로 확인하세요. 좌표도 대략치라 거리는 ±100m 정도 오차가 있을 수 있어요.
+    걷는 동안 화면을 켜 두면 위치가 자동으로 갱신되고, 200m 이내 가게는 테두리로 강조돼요.
+  </p>
+</div>
+
+<script>
+// [이름(한), 일본어 이름, 카테고리, 참고 점수, 대표 메뉴, 한 줄 메모, 위도, 경도]
+const SHOPS = [
+  ["치토세 본점", "千とせ 本店", "우동·면", 3.6, "니쿠스이(肉吸い), 니쿠우동", "고기 국물에 반숙 달걀 밥 세트가 정석", 34.6646, 135.5027],
+  ["하리쥬 그릴", "はり重 グリル", "양식", 3.6, "비프카츠, 하야시라이스", "도톤보리의 1919년 노포 정육점 양식당", 34.6687, 135.5017],
+  ["지유켄 난바 본점", "自由軒 難波本店", "카레", 3.5, "명물 카레(날달걀 올린 비빔 카레)", "1910년 창업, 밥과 카레를 미리 섞어 나옴", 34.6655, 135.5034],
+  ["홋쿄쿠세이 신사이바시 본점", "北極星 心斎橋本店", "양식", 3.5, "치킨 오므라이스, 햄 오므라이스", "오므라이스 발상지로 알려진 가게", 34.6713, 135.4987],
+  ["도톤보리 이마이 본점", "道頓堀 今井 本店", "우동·면", 3.6, "키츠네우동", "다시 국물 맛으로 유명한 우동 노포", 34.6688, 135.5027],
+  ["미즈노", "美津の", "오코노미야키", 3.6, "야마이모야키, 미즈노야키", "미슐랭 빕구르망, 줄이 긴 편", 34.6686, 135.5023],
+  ["와나카 센니치마에 본점", "たこ焼道楽 わなか 千日前本店", "타코야키", 3.5, "타코야키(소스/소금/간장), 타코센", "겉은 바삭 속은 크리미", 34.6640, 135.5029],
+  ["코가류 아메무라 본점", "甲賀流 アメリカ村本店", "타코야키", 3.5, "네기마요 타코야키", "아메무라 삼각공원 앞", 34.6719, 135.4985],
+  ["이치호테이 본점", "一芳亭 本店", "중식", 3.6, "슈마이(얇은 달걀피), 하루마키", "난바 남쪽, 점심 시간 혼잡", 34.6620, 135.5010],
+  ["551호라이 본점", "551蓬莱 本店", "중식", 3.5, "부타만(고기만두), 교자", "오사카 대표 만두, 테이크아웃 OK", 34.6662, 135.5020],
+  ["리쿠로 오지상 난바 본점", "りくろーおじさんの店 なんば本店", "디저트", 3.6, "갓 구운 치즈케이크", "구워져 나올 때 종 울리는 퍼포먼스", 34.6653, 135.5013],
+  ["다이코쿠", "大黒", "일식", 3.7, "카야쿠고항(솥밥), 미소시루, 반찬", "도톤보리 서쪽의 오래된 밥집", 34.6684, 135.4996],
+  ["뉴라이트", "ニューライト", "양식", 3.6, "세일론라이스", "아메무라의 레트로 경양식", 34.6720, 135.4990],
+  ["쿠시카츠 다루마 신세카이 총본점", "串かつだるま 新世界総本店", "쿠시카츠", 3.5, "원조 쿠시카츠, 소스 두 번 찍기 금지", "츠텐카쿠 근처, 쿠시카츠 대표 체인 본점", 34.6524, 135.5062],
+  ["야에카츠", "八重勝", "쿠시카츠", 3.6, "쿠시카츠, 도테야키", "쟌쟌요코쵸, 현지인 인기 1위급", 34.6501, 135.5056],
+  ["텐구", "てんぐ", "쿠시카츠", 3.5, "도테야키, 쿠시카츠", "야에카츠 바로 근처, 회전 빠름", 34.6503, 135.5057],
+  ["키지 본점", "きじ 本店", "오코노미야키", 3.6, "모단야키, 스지네기야키", "우메다 스카이빌딩 지하 타키미코지", 34.7053, 135.4904],
+  ["마츠바 총본점", "松葉 総本店", "쿠시카츠", 3.5, "서서 먹는 쿠시카츠", "우메다역 바로 옆 입식 쿠시카츠", 34.7027, 135.4975],
+  ["카메스시 총본점", "亀すし 総本店", "스시", 3.6, "오마카세 니기리, 붕장어", "우메다 히가시도리의 가성비 스시", 34.7038, 135.5016],
+  ["하루코마 본점", "春駒 本店", "스시", 3.6, "대왕 사이즈 니기리, 참치", "텐진바시스지, 서민적 가격", 34.7055, 135.5115],
+  ["나카무라야", "中村屋", "간식", 3.6, "고로케", "텐진바시스지 2초메, 1개 100엔대", 34.6990, 135.5125],
+  ["진루이 미나 멘루이", "人類みな麺類", "라멘", 3.8, "라멘 micro(간장), 두툼한 차슈", "니시나카지마미나미가타, 오사카 라멘 최상위권", 34.7266, 135.4990],
+  ["야키니쿠 소라 쓰루하시 본점", "焼肉 空 鶴橋本店", "야키니쿠", 3.6, "우설, 하라미, 호르몬", "쓰루하시역 앞 코리아타운 야키니쿠", 34.6658, 135.5303],
+];
+
+const $ = (s) => document.querySelector(s);
+const state = { pos: null, cat: "전체", radius: 1000, manual: false };
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const load = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+
+const r0 = load("osaka.radius"); if (r0) { state.radius = +r0; $("#radius").value = r0; }
+
+function distM(a, b, c, d) {
+  const R = 6371000, toR = Math.PI / 180;
+  const dLat = (c - a) * toR, dLng = (d - b) * toR;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a * toR) * Math.cos(c * toR) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+const fmtDist = (m) => m < 1000 ? `${Math.round(m / 10) * 10}m` : `${(m / 1000).toFixed(1)}km`;
+const walkMin = (m) => Math.max(1, Math.round(m * 1.3 / 80)); // 도로 우회 감안, 분속 80m
+
+function renderCats() {
+  const cats = ["전체", ...new Set(SHOPS.map((s) => s[2]))];
+  $("#cats").innerHTML = cats.map((c) => `<button class="chip${c === state.cat ? " on" : ""}" data-c="${c}">${c}</button>`).join("");
+}
+$("#cats").addEventListener("click", (e) => {
+  const c = e.target.dataset.c; if (!c) return;
+  state.cat = c; renderCats(); render();
+});
+$("#radius").addEventListener("change", (e) => { state.radius = +e.target.value; save("osaka.radius", e.target.value); render(); });
+$("#area").addEventListener("change", (e) => {
+  if (e.target.value) {
+    const [lat, lng] = e.target.value.split(",").map(Number);
+    state.manual = true; setPos(lat, lng, `${e.target.selectedOptions[0].text} 기준으로 보는 중`, false);
+  } else { state.manual = false; startGPS(); }
+});
+
+function updateLinks(lat, lng) {
+  $("#tabelogNear").href = `https://tabelog.com/map/?lat=${lat}&lng=${lng}&zoom=17&SrtT=rt`;
+  $("#gmapNear").href = `https://www.google.com/maps/search/restaurants/@${lat},${lng},17z`;
+}
+
+function setPos(lat, lng, msg, live) {
+  state.pos = { lat, lng };
+  $("#status").textContent = msg;
+  $("#dot").className = "dot" + (live ? " live" : "");
+  updateLinks(lat, lng);
+  render();
+}
+
+function render() {
+  const p = state.pos;
+  let rows = SHOPS.map((s) => ({ s, d: p ? distM(p.lat, p.lng, s[6], s[7]) : null }))
+    .filter((r) => state.cat === "전체" || r.s[2] === state.cat);
+  if (p) {
+    rows = rows.filter((r) => r.d <= state.radius).sort((a, b) => a.d - b.d);
+  } else {
+    rows.sort((a, b) => b.s[3] - a.s[3]);
+  }
+  if (!rows.length) {
+    $("#list").innerHTML = `<div class="empty">이 반경 안에는 저장된 맛집이 없어요.<br>반경을 넓히거나, 위의 <b>타베로그 평점순 보기</b>로 주변 가게를 확인하세요.</div>`;
+    return;
+  }
+  $("#list").innerHTML = rows.map(({ s, d }) => {
+    const [ko, jp, cat, score, menu, memo, lat, lng] = s;
+    const tabelog = `https://tabelog.com/osaka/rstLst/?sk=${encodeURIComponent(jp)}`;
+    const gmap = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(jp + " 大阪")}&travelmode=walking`;
+    const near = d !== null && d <= 200;
+    return `<div class="card${near ? " near" : ""}">
+      <div class="top">
+        <div><div class="name">${near ? "📍 " : ""}${ko}</div><div class="jp">${jp}</div></div>
+        <div class="score"><b>≈${score.toFixed(2)}</b><span>타베로그 참고</span></div>
+      </div>
+      <div class="meta">
+        <span class="tag">${cat}</span>
+        ${d !== null ? `<span class="dist">🚶 ${fmtDist(d)} · 약 ${walkMin(d)}분</span>` : ""}
+      </div>
+      <div class="menu">🍽️ ${menu}<br><em>${memo}</em></div>
+      <div class="actions">
+        <a class="primary" href="${tabelog}" target="_blank" rel="noopener">타베로그</a>
+        <a href="${gmap}" target="_blank" rel="noopener">길찾기</a>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+let watchId = null;
+function startGPS() {
+  if (!("geolocation" in navigator)) {
+    $("#status").textContent = "이 브라우저는 위치를 지원하지 않아요. 아래에서 지역을 골라주세요.";
+    render(); return;
+  }
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      if (state.manual) return;
+      const { latitude, longitude, accuracy } = pos.coords;
+      const t = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      setPos(latitude, longitude, `실시간 위치 추적 중 · 정확도 ±${Math.round(accuracy)}m · ${t}`, true);
+    },
+    (err) => {
+      if (state.manual) return;
+      $("#dot").className = "dot";
+      $("#status").textContent = err.code === 1
+        ? "위치 권한이 꺼져 있어요. 설정에서 허용하거나 아래에서 지역을 골라주세요."
+        : "위치를 못 잡았어요. 잠시 후 다시 시도하거나 지역을 골라주세요.";
+      render();
+    },
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+  );
+}
+
+renderCats();
+render();
+startGPS();
+</script>
+</body>
+</html>
