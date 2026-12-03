@@ -63,9 +63,14 @@
 
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   li {
-    display: flex; align-items: center; gap: 12px;
-    background: var(--card); border-radius: 14px; padding: 14px;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--card); border-radius: 14px; padding: 12px 6px 12px 12px;
     animation: pop .2s ease;
+  }
+  ul.sorting li { animation: none; }
+  li.dragging {
+    position: relative; z-index: 2;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .18);
   }
   @keyframes pop { from { transform: scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
   .check {
@@ -74,7 +79,7 @@
     display: grid; place-items: center; color: #fff; font-size: 15px; padding: 0;
   }
   li.done .check { background: var(--accent); border-color: var(--accent); }
-  .text { flex: 1; font-size: 16px; line-height: 1.4; word-break: break-word; }
+  .text { flex: 1; min-width: 0; padding-left: 2px; font-size: 16px; line-height: 1.4; word-break: break-word; }
   li.done .text { color: var(--muted); text-decoration: line-through; }
   .text .from { display: block; font-size: 12px; color: var(--accent); margin-top: 2px; }
   li.moved { opacity: .55; }
@@ -87,8 +92,14 @@
   .del:active { color: var(--danger); background: var(--bg); }
   .edit {
     flex: none; border: 0; background: transparent; color: var(--muted);
-    font-size: 18px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer;
+    font-size: 15px; width: 26px; height: 32px; padding: 0; border-radius: 8px; cursor: pointer;
   }
+  .handle {
+    flex: none; width: 26px; height: 36px; display: grid; place-items: center;
+    color: var(--muted); font-size: 18px; cursor: grab; user-select: none;
+    -webkit-user-select: none; touch-action: none; border-radius: 8px;
+  }
+  .handle:active, li.dragging .handle { color: var(--accent); background: var(--bg); cursor: grabbing; }
   .edit:active { color: var(--accent); background: var(--bg); }
   li.editing { box-shadow: 0 0 0 2px var(--accent); }
   .edit-input {
@@ -103,6 +114,14 @@
     flex: none; border: 0; background: transparent; color: var(--muted);
     font-size: 14px; padding: 0 4px; height: 38px; cursor: pointer;
   }
+  .edit-del {
+    flex: none; border: 0; background: transparent; color: var(--danger);
+    font-size: 14px; font-weight: 600; padding: 0 4px; height: 38px; cursor: pointer;
+  }
+  li.editing { padding-right: 12px; gap: 6px 4px; flex-wrap: wrap; justify-content: flex-end; }
+  li.editing .edit-input { flex: 1 1 100%; }
+  li.editing .edit-ok { height: 34px; padding: 0 16px; }
+  li.editing .edit-del, li.editing .edit-cancel { height: 34px; padding: 0 10px; }
 
   .empty { text-align: center; color: var(--muted); padding: 48px 0; font-size: 15px; line-height: 1.6; }
   .empty .big { font-size: 40px; }
@@ -378,7 +397,18 @@
     cancel.textContent = '취소';
     cancel.onclick = () => finishEdit(false);
     cancel.onpointerdown = e => e.preventDefault();
-    li.append(input, ok, cancel);
+    const del = document.createElement('button');
+    del.className = 'edit-del';
+    del.textContent = '삭제';
+    del.onpointerdown = e => e.preventDefault();
+    del.onclick = () => {
+      const date = editingDate || current;
+      editingId = null;
+      data[date] = (data[date] || []).filter(x => String(x.id) !== String(item.id));
+      save(date);
+      render();
+    };
+    li.append(input, ok, del, cancel);
     setTimeout(() => {
       if (!input.isConnected || document.activeElement === input) return;
       input.focus();
@@ -388,7 +418,59 @@
     return li;
   }
 
+  // ---------- 순서 바꾸기 (≡ 손잡이를 끌어서) ----------
+  let drag = null, renderPending = false;
+  function startDrag(e, li, handle) {
+    if (drag || (e.button !== undefined && e.button > 0)) return;
+    e.preventDefault();
+    drag = { li, ul: $('list'), startY: e.clientY, handle };
+    try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+    li.classList.add('dragging');
+    drag.ul.classList.add('sorting');
+  }
+  function moveDrag(e) {
+    if (!drag) return;
+    const { li, ul } = drag;
+    const gap = 8;
+    let dy = e.clientY - drag.startY;
+    const next = li.nextElementSibling, prev = li.previousElementSibling;
+    if (next && next.dataset.id && dy > next.offsetHeight / 2) {
+      ul.insertBefore(next, li);
+      drag.startY += next.offsetHeight + gap;
+    } else if (prev && prev.dataset.id && dy < -prev.offsetHeight / 2) {
+      ul.insertBefore(li, prev);
+      drag.startY -= prev.offsetHeight + gap;
+    }
+    // 화면 끝에 가까우면 자동 스크롤
+    const before = window.scrollY;
+    if (e.clientY < 60) window.scrollBy(0, -10);
+    else if (e.clientY > window.innerHeight - 140) window.scrollBy(0, 10);
+    drag.startY -= window.scrollY - before;
+    li.style.transform = `translateY(${e.clientY - drag.startY}px)`;
+  }
+  function endDrag() {
+    if (!drag) return;
+    const { li, ul } = drag;
+    drag = null;
+    li.style.transform = '';
+    li.classList.remove('dragging');
+    ul.classList.remove('sorting');
+    const ids = [...ul.children].filter(x => x.dataset.id).map(x => x.dataset.id);
+    const all = data[current] || [];
+    const byId = new Map(all.map(x => [String(x.id), x]));
+    const ordered = ids.map(id => byId.get(id)).filter(Boolean);
+    const rest = all.filter(x => !ids.includes(String(x.id)));
+    const next = ordered.concat(rest);
+    const changed = next.some((x, i) => x !== all[i]);
+    data[current] = next;
+    if (changed) save();
+    renderPending = false;
+    render();
+  }
+
   function render() {
+    // 끌고 있는 동안에는 화면을 다시 그리지 않음 (놓으면 반영)
+    if (drag) { renderPending = true; return; }
     const d = parse(current);
     const t = today();
     const rel = current === t ? '오늘' : current === shift(t, -1) ? '어제' : current === shift(t, 1) ? '내일' : null;
@@ -414,6 +496,7 @@
         return;
       }
       const li = document.createElement('li');
+      li.dataset.id = String(item.id);
       if (item.done) li.className = 'done';
       const c = document.createElement('button');
       c.className = 'check';
@@ -430,20 +513,20 @@
         tag.textContent = `${md(item.from)}부터 넘어옴`;
         span.appendChild(tag);
       }
-      const del = document.createElement('button');
-      del.className = 'del';
-      del.setAttribute('aria-label', '삭제');
-      del.textContent = '×';
-      del.onclick = () => {
-        data[current] = all.filter(x => x !== item);
-        save(); render();
-      };
       const edit = document.createElement('button');
       edit.className = 'edit';
-      edit.setAttribute('aria-label', '수정');
+      edit.setAttribute('aria-label', '수정 또는 삭제');
       edit.textContent = '✎';
       edit.onclick = () => { finishEdit(true); editingId = String(item.id); editingDate = current; editDraft = item.text; render(); };
-      li.append(c, span, edit, del);
+      const handle = document.createElement('span');
+      handle.className = 'handle';
+      handle.textContent = '≡';
+      handle.setAttribute('aria-label', '끌어서 순서 바꾸기');
+      handle.onpointerdown = e => { if (editingId !== null) { finishEdit(true); return; } startDrag(e, li, handle); };
+      handle.onpointermove = moveDrag;
+      handle.onpointerup = endDrag;
+      handle.onpointercancel = endDrag;
+      li.append(c, span, edit, handle);
       ul.appendChild(li);
     });
     // 다음 날로 넘어간 항목은 흐리게 기록만 표시
