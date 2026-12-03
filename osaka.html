@@ -274,6 +274,12 @@ function startGPS() {
 renderCats();
 render();
 startGPS();
+// 6초 안에 위치를 못 받으면 난바 기준으로 먼저 보여주기 (GPS가 잡히면 자동 전환)
+setTimeout(() => {
+  if (!state.pos) {
+    setPos(34.6687, 135.5013, "위치를 못 받아 난바 기준으로 보는 중 · 아래에서 지역 변경 가능", false);
+  }
+}, 6000);
 </script>
 </body>
 </html>
