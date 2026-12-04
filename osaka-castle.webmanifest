@@ -1,0 +1,15 @@
+{
+  "id": "./osaka-castle.html",
+  "name": "오사카성 오전 관광 가이드",
+  "short_name": "오사카성",
+  "start_url": "./osaka-castle.html",
+  "scope": "./osaka-castle.html",
+  "display": "standalone",
+  "background_color": "#f3f5f8",
+  "theme_color": "#1d4f8c",
+  "icons": [
+    { "src": "icons/castle-192.png?v=1", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/castle-512.png?v=1", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/castle-maskable-512.png?v=1", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
